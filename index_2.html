@@ -1,0 +1,851 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>SNU MOA | Events around Gwanak campus</title>
+<meta name="description" content="Unofficial student project: events around SNU Gwanak campus on a map, in English.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  :root{
+    --bg:#f6f4ef; --card:#ffffff; --ink:#1c2230; --muted:#5b6272; --line:#e2ddd1;
+    --accent:#0d6b5f; --accent-ink:#ffffff; --soft:#e3f0ec; --warn-bg:#fff2d6; --warn-ink:#6b4700; --pin:#b9481f;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#14171e; --card:#1d212b; --ink:#eceef3; --muted:#a5adbd; --line:#2f3543;
+      --accent:#4fc2b0; --accent-ink:#08201c; --soft:#173430; --warn-bg:#3b2f12; --warn-ink:#ffe3a3; --pin:#e0693c; }
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{margin:0;height:100%}
+  body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);
+    font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card)}
+  header h1{margin:0;font-size:1.35rem;letter-spacing:.02em}
+  header p{margin:0;color:var(--muted);font-size:.85rem}
+  .unofficial{margin:0;padding:5px 16px;font-size:.78rem;color:var(--muted);border-bottom:1px solid var(--line)}
+  .banner{padding:8px 16px;background:var(--warn-bg);color:var(--warn-ink);font-size:.87rem;font-weight:600}
+  .btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px;text-decoration:none;color:var(--ink);display:inline-block;font-size:.9rem}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+  .btn:disabled{opacity:.6;cursor:wait}
+  main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(340px,430px) 1fr}
+  .panel{overflow:auto;padding:12px 14px 40px;border-right:1px solid var(--line)}
+  .mapwrap{position:relative;min-height:0}
+  #map{position:absolute;inset:0;background:#dfe4e0}
+  .mapfail{padding:24px;color:#333}
+  .near{background:var(--soft);border-radius:14px;padding:12px;margin-bottom:12px}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .hint{margin:6px 0 0;font-size:.8rem;color:var(--muted)}
+  .msg{margin:8px 0 0;font-size:.86rem;font-weight:600}
+  .picker{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:.86rem}
+  .picker select{flex:1;min-width:0;padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--card)}
+  .group{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 12px;font-size:.84rem}
+  .chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+  .glabel{align-self:center;font-size:.8rem;font-weight:700;color:var(--muted);margin-right:2px}
+  .tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:10px}
+  .tab{background:none;border:0;border-bottom:3px solid transparent;padding:8px 10px;font-weight:700;color:var(--muted)}
+  .tab[aria-pressed="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+  #q{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+  .count{font-size:.82rem;color:var(--muted);margin:12px 0 6px}
+  .list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .card{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+  .card .open{flex:1;min-width:0;text-align:left;background:none;border:0;padding:12px 4px 12px 14px;border-radius:14px}
+  .card .save{align-self:flex-start;margin:8px 8px 0 0}
+  .save{background:none;border:1px solid var(--line);border-radius:8px;padding:3px 9px;font-size:.78rem}
+  .save[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .when{display:block;font-size:.8rem;font-weight:700;color:var(--accent)}
+  .title{display:block;font-weight:700;margin:2px 0;overflow-wrap:anywhere}
+  .meta{display:block;font-size:.83rem;color:var(--muted);overflow-wrap:anywhere}
+  .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+  .tag{font-size:.72rem;border-radius:6px;padding:1px 7px;background:var(--soft)}
+  .tag.dist{background:var(--ink);color:var(--bg)}
+  .divider{font-size:.8rem;font-weight:700;color:var(--muted);padding:8px 2px 0}
+  .empty{padding:24px 8px;text-align:center;color:var(--muted)}
+  .pin{display:flex;align-items:center;justify-content:center;border-radius:999px;background:var(--pin);color:#fff;font-weight:800;border:2px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.35);font-size:12px}
+  .popup h3{margin:0 0 6px;font-size:.92rem}
+  .popup button{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid #ddd;padding:6px 0;color:#0d6b5f;font-weight:600}
+  dialog{width:min(560px,calc(100% - 24px));max-height:88vh;overflow:auto;border:1px solid var(--line);border-radius:18px;padding:20px;background:var(--card);color:var(--ink)}
+  dialog::backdrop{background:rgba(10,12,18,.55)}
+  dialog h2{margin:4px 0 2px;font-size:1.22rem;overflow-wrap:anywhere}
+  dialog h3{font-size:.98rem;margin:16px 0 4px}
+  .ko{margin:0;color:var(--muted)}
+  dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:14px 0}
+  dt{color:var(--muted);font-size:.84rem}
+  dd{margin:0;overflow-wrap:anywhere}
+  .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .closebar{display:flex;justify-content:flex-end}
+  @media (max-width:760px){
+    body{height:auto;display:block}
+    main{display:flex;flex-direction:column}
+    .mapwrap{height:42vh;min-height:260px;order:-1}
+    .panel{overflow:visible;border-right:0}
+    header p{display:none}
+  }
+</style>
+</head>
+<body>
+
+<script>
+/* ============================================================
+   설정: 이 두 줄만 바꾸면 됩니다.
+   DATA_URL      Google Apps Script 웹 앱 주소 (/exec 로 끝남). 비워 두면 샘플 데이터가 보입니다.
+   CONTACT_EMAIL 정정 요청을 받을 메일 (선택). 공개되므로 프로젝트 전용 주소를 쓰세요.
+   ============================================================ */
+window.CONFIG = {
+  DATA_URL: "https://script.google.com/macros/s/AKfycbyZRTKN7zxRg1zuHY6nOeG66umUXEfxus1fepHhJhAatjM_Eq_Qxm7Vn8un5mZ6EcHP/exec",
+  CONTACT_EMAIL: ""
+};
+</script>
+
+<header>
+  <div>
+    <h1>SNU MOA</h1>
+    <p>Moments, Opportunities, Activities around Gwanak campus</p>
+  </div>
+  <button type="button" id="aboutBtn" class="btn">About &amp; privacy</button>
+</header>
+<p class="unofficial">Unofficial student project. Not an official Seoul National University service.</p>
+<div id="banner" class="banner" role="status" hidden></div>
+
+<main>
+  <section class="panel" aria-label="Events">
+    <div class="near">
+      <div class="row">
+        <button type="button" id="nearBtn" class="btn primary">Events near me</button>
+        <button type="button" id="clearBtn" class="btn" hidden>Clear</button>
+      </div>
+      <p class="hint">Asks for your location only after you tap, to sort events by distance on this device.</p>
+      <label class="picker">or from <select id="picker"></select></label>
+      <p id="locMsg" class="msg" role="status" hidden></p>
+      <div id="radius" class="group" role="group" aria-label="Distance" hidden></div>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="tab" id="tabAll" aria-pressed="true">Events</button>
+      <button type="button" class="tab" id="tabSaved" aria-pressed="false">Saved (<span id="savedCount">0</span>)</button>
+    </div>
+
+    <div id="filters">
+      <input id="q" type="search" placeholder="Search title, organizer, building number" aria-label="Search events">
+      <div id="when" class="group" role="group" aria-label="Date"></div>
+      <div id="cats" class="group" role="group" aria-label="Category"></div>
+      <div id="interests" class="group" role="group" aria-label="Interests" hidden></div>
+      <div id="flags" class="group" role="group" aria-label="More filters"></div>
+    </div>
+
+    <p id="count" class="count" aria-live="polite">Loading events…</p>
+    <ul id="list" class="list"></ul>
+  </section>
+  <section class="mapwrap" aria-label="Map"><div id="map"></div></section>
+</main>
+
+<dialog id="detail" aria-labelledby="detailTitle"></dialog>
+
+<dialog id="about" aria-labelledby="aboutTitle">
+  <div class="closebar"><button type="button" class="btn" data-close>Close</button></div>
+  <h2 id="aboutTitle">About SNU MOA</h2>
+  <p>SNU MOA (Moments, Opportunities, Activities) is an unofficial student project that puts events around SNU Gwanak campus on a map, in English.</p>
+  <h3>Check before you go</h3>
+  <p>Many listings are translated and summarised from Korean announcements by AI, and some are published without a person checking each one. They can contain mistakes and event details can change. Always confirm with the organizer. English summaries are not official translations. Interest labels (such as Career or Research) are also assigned automatically and may not fit every event.</p>
+  <h3>Your privacy</h3>
+  <p>No sign-in and no analytics. Your location is used only in your browser to calculate distance. This site does not send or save your coordinates. The map background comes from OpenFreeMap (built on OpenStreetMap data), which receives requests for the map area you view. Place names are shown in English where OpenStreetMap has an English name, and in Korean where it does not. Map code is loaded from jsDelivr. Saved events stay in this browser.</p>
+  <p>Links to Google Calendar, Naver Map, Kakao Map and Google Maps open those services under their own policies.</p>
+  <h3>Sources</h3>
+  <p>Events come from announcement emails and, for some programs, from the public listing on the SNU Extracurricular (비교과) site. Building positions: SNU Campus Map (map.snu.ac.kr), checked on 3 and 10 December 2026. Only some campus buildings are on this site's map; other places are shown as "Location not mapped". Distances are straight lines, not walking routes, and campus slopes are not considered.</p>
+  <p id="contact" hidden><a id="contactLink">Report a correction</a></p>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(function () {
+  "use strict";
+
+  /* 서울대 캠퍼스맵(map.snu.ac.kr) 검색 결과 좌표, 2026-12-03 및 2026-12-10 확인 */
+  var BUILTIN_BUILDINGS = [
+    ["1","College of Humanities 1","인문관1",37.46027,126.95234],
+    ["6","College of Humanities 5","인문관5",37.46073,126.95452],
+    ["7","College of Humanities 6","인문관6",37.46022,126.95436],
+    ["8","Doosan Humanities Hall","두산인문관",37.46016,126.95398],
+    ["9","College of Education 1","사범관1",37.46017,126.9548],
+    ["10","College of Education 2","사범관2",37.46031,126.95536],
+    ["11","College of Education 3","사범관3",37.45979,126.9552],
+    ["12","Teacher Training Center","사범교육협력센터",37.45962,126.95479],
+    ["14","College of Humanities 7","인문관7",37.46093,126.95499],
+    ["15","College of Law 1","법학관1",37.46233,126.95174],
+    ["16","College of Social Sciences","사회과학관",37.46353,126.95092],
+    ["17","College of Law 2","법학관2",37.46284,126.95187],
+    ["21","College of Pharmacy 1","약학관1",37.45784,126.95223],
+    ["25-1","College of Natural Sciences","자연대강의및실험연구동",37.45897,126.94941],
+    ["29","College of Pharmacy 2","약학관2",37.4561,126.95368],
+    ["38","Global Education Center for Engineers","글로벌공학교육센터",37.4549,126.95062],
+    ["44-1","Shinyang Hall I","신양학술정보관",37.4552,126.95206],
+    ["49","Design Center and Concert Hall","예술관연구동",37.46344,126.95425],
+    ["50","College of Fine Arts 1","예술관(미대)1",37.46304,126.95234],
+    ["53","College of Music 1","예술관(음대)1",37.46304,126.95344],
+    ["54","College of Music 2","예술관(음대)2",37.4626,126.95335],
+    ["55","College of Music 3","예술관(음대)3",37.46248,126.95287],
+    ["57","Graduate School of Public Administration","행정대학원",37.46559,126.95314],
+    ["57-1","Graduate School of Public Administration","행정대학원",37.46519,126.95373],
+    ["58","SK Business Building","SK경영관",37.46568,126.95203],
+    ["59","LG Business Building","LG경영관",37.46496,126.95295],
+    ["60","Administration Building","행정관",37.46002,126.95129],
+    ["62","University Library (Main)","중앙도서관 본관",37.4594,126.95199],
+    ["62-1","Kwanjeong Library","중앙도서관 관정관",37.45903,126.95247],
+    ["63","Student Center","학생회관",37.45932,126.95058],
+    ["64","IBK Communication Center","IBK커뮤니케이션센터",37.46383,126.94937],
+    ["70","University Museum","박물관",37.46454,126.95235],
+    ["71","Gymnasium","체육관",37.4676,126.95238],
+    ["73","University Cultural Center","문화관",37.46159,126.95104],
+    ["80","SNU Veterinary Medical Teaching Hospital","수의대부속동물병원",37.46822,126.95324],
+    ["82","Graduate School of Environmental Studies","환경대학원",37.46237,126.95409],
+    ["85","College of Veterinary Medicine","수의과대학",37.46744,126.95365],
+    ["101","Asia Center","아시아연구소",37.46328,126.95015],
+    ["103","Kyujanggak Institute for Korean Studies","규장각한국학연구원",37.46226,126.95028],
+    ["109","Jahayeon Cafeteria","자하연식당",37.46098,126.95252],
+    ["125","Hoam Faculty House","호암교수회관",37.46792,126.95896],
+    ["125-1","Convention Center","컨벤션센터",37.46804,126.95987],
+    ["131","Research Institute of Advanced Materials","신소재공동연구소",37.45359,126.95085],
+    ["137","Language Education Institute","언어교육원",37.46677,126.95326],
+    ["139","National Center for Inter-University Research Facilities","기초과학공동기기원",37.45551,126.95427],
+    ["140","Graduate School of International Studies","국제대학원",37.46427,126.95487],
+    ["140-1","Graduate School of International Studies 2","국제대학원2",37.46406,126.9546],
+    ["151","Museum of Art","미술관",37.4665,126.94969],
+    ["152","CJ International Center","CJ인터내셔널센터",37.46624,126.95132],
+    ["153","Woojeongwon Institute for Global Social Responsibility","우정원 글로벌사회공헌센터",37.46642,126.95217],
+    ["200","College of Agricultural and Life Sciences","농업생명과학대학",37.45769,126.94868],
+    ["201","College of Agricultural and Life Sciences (Environment Hall)","농업생명과학대학환경관",37.45687,126.94852],
+    ["203","SPC Research Building","SPC농생명과학및기초과학연구동",37.45834,126.94836],
+    ["220","Building 220","종합교육연구동",37.46451,126.95424],
+    ["221","Graduate School of Public Health","보건대학원",37.46489,126.95469],
+    ["222","College of Human Ecology","생활과학대학",37.46437,126.95318],
+    ["301","College of Engineering Building 301","제1공학관",37.45016,126.95259],
+    ["302","College of Engineering Building 302","제2공학관",37.44887,126.95265],
+    ["500","Building 500","대학원연구동(2단계)",37.45922,126.94812]
+  ];
+
+  /* "환경대학원 301호"처럼 이름으로 적힌 장소를 건물 번호로 바꾸는 표 (Code.gs와 같은 규칙).
+     뜻이 둘로 갈리는 이름(공대, 자연대, 법대 등)은 일부러 뺐습니다. 가장 긴 이름이 우선하고, 같은 길이에서 서로 다른 건물이 나오면 추측하지 않습니다. */
+  var ALIASES = [
+    ["환경대학원","82"], ["환경대","82"], ["graduate school of environmental studies","82"], ["gses","82"], ["국제대학원","140"],
+    ["graduate school of international studies","140"], ["gsis","140"], ["행정대학원","57"],
+    ["graduate school of public administration","57"], ["gspa","57"], ["사회과학대학","16"], ["사회과학관","16"],
+    ["college of social sciences","16"], ["법학관1","15"], ["법학관2","17"], ["중앙도서관","62"], ["central library","62"],
+    ["main library","62"], ["university library","62"], ["중앙도서관관정관","62-1"], ["관정관","62-1"], ["관정도서관","62-1"],
+    ["kwanjeong library","62-1"], ["kwanjeong","62-1"], ["학생회관","63"], ["student center","63"], ["문화관","73"],
+    ["university cultural center","73"], ["행정관","60"], ["administration building","60"], ["박물관","70"],
+    ["university museum","70"], ["아시아연구소","101"], ["아시아센터","101"], ["asia center","101"], ["규장각","103"],
+    ["kyujanggak","103"], ["자하연식당","109"], ["호암교수회관","125"], ["hoam faculty house","125"], ["컨벤션센터","125-1"],
+    ["컨벤션센타","125-1"], ["호암컨벤션","125-1"], ["hoam convention center","125-1"], ["미술관","151"],
+    ["museum of art","151"], ["언어교육원","137"], ["보건대학원","221"], ["graduate school of public health","221"],
+    ["생활과학대학","222"], ["college of human ecology","222"], ["농업생명과학대학환경관","201"], ["농업생명과학대학","200"], ["농생대","200"],
+    ["college of agriculture and life sciences","200"], ["수의과대학부속동물병원","80"], ["수의대부속동물병원","80"], ["수의과대학","85"],
+    ["수의대","85"], ["college of veterinary medicine","85"], ["사범관1","9"], ["사범관2","10"], ["사범관3","11"],
+    ["사범교육협력센터","12"], ["약학관1","21"], ["약학관2","29"], ["인문관1","1"], ["인문관5","6"], ["인문관6","7"], ["인문관7","14"],
+    ["두산인문관","8"], ["sk경영관","58"], ["sk business building","58"], ["lg경영관","59"], ["lg business building","59"],
+    ["ibk커뮤니케이션센터","64"], ["ibk communication center","64"], ["cj인터내셔널센터","152"], ["cj international center","152"],
+    ["우정원","153"], ["woojeongwon","153"], ["제1공학관","301"], ["제2공학관","302"], ["글로벌공학교육센터","38"], ["신양학술정보관","44-1"],
+    ["신소재공동연구소","131"], ["기초과학공동기기원","139"], ["종합교육연구동","220"]
+  ];
+  var BUILDING_NUMBER = /^\d{1,3}(-\d{1,2})?$/;
+  /* 별칭이 글 안에 있는지 (글자 사이의 띄어쓰기는 무시). "사범관1"처럼 숫자로 끝나는 별칭은 바로 뒤에 층, 호, 숫자, 하이픈이 붙으면 제외합니다. 예: "사범관 1층" */
+  function hasAlias(lower, name) {
+    var endsWithDigit = /[0-9]$/.test(name);
+    var re = new RegExp(name.split("").map(function (c) { return c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("\\s*"), "g");
+    var m;
+    while ((m = re.exec(lower))) {
+      if (!endsWithDigit || !/[0-9층호-]/.test(lower.charAt(m.index + m[0].length))) return true;
+      re.lastIndex = m.index + 1;
+    }
+    return false;
+  }
+  var OFF_CAMPUS = /연건|평창|시흥|수원|대학로|yeongeon|pyeongchang|siheung|suwon|daehangno/i;
+  function findBuilding(text) {
+    var t = String(text || "");
+    if (OFF_CAMPUS.test(t)) return ""; /* 다른 캠퍼스의 "100동"을 관악 캠퍼스 건물로 착각하지 않게 */
+    var m = t.match(/(?:^|[^0-9-])(\d{1,3}(?:-\d{1,2})?)\s*동(?!안|아리|문|료|시|기|창|물|양|네|일|행|참|화|맹)/);
+    if (m) return m[1];
+    m = t.match(/\b(?:bldg|bld|building)\.?\s*#?\s*(\d{1,3}(?:-\d{1,2})?)(?![0-9])/i);
+    if (m) return m[1];
+    var lower = t.toLowerCase(), best = 0, number = "", clash = false;
+    ALIASES.forEach(function (a) {
+      var name = a[0].toLowerCase().replace(/\s+/g, "");
+      if (!hasAlias(lower, name)) return;
+      if (name.length > best) { best = name.length; number = a[1]; clash = false; }
+      else if (name.length === best && number !== a[1]) clash = true;
+    });
+    return clash ? "" : number;
+  }
+  function findRoom(text) {
+    var t = String(text || "");
+    var m = t.match(/(?:^|[^0-9-])([bB]?\d{2,4}(?:-\d{1,2})?)\s*호(?!선|수|텔|기)/);
+    if (m) return m[1].toUpperCase();
+    m = t.match(/\broom\s*#?\s*([a-z]?\d{2,4}[a-z]?)\b/i);
+    return m ? m[1] : "";
+  }
+  /* 건물, 장소 설명, 호수를 정리합니다. 건물 칸에 이름이 있으면 장소 설명으로 옮기고, 번호나 호수가 비어 있으면 설명에서 찾습니다. 찾지 못하면 비워 둡니다. */
+  function resolveLocation(buildingRaw, venueRaw, roomRaw) {
+    var building = String(buildingRaw || "").trim().replace(/동$/, ""), venue = String(venueRaw || "").trim(), room = String(roomRaw || "").trim();
+    if (building && !BUILDING_NUMBER.test(building)) { venue = [building, venue].filter(String).join(" "); building = ""; }
+    if (!building) building = findBuilding(venue);
+    if (!room && !OFF_CAMPUS.test(venue)) room = findRoom(venue); /* 다른 캠퍼스의 호수는 관악 건물 호수로 보여 주지 않음 */
+    return { building: building, room: room, venue: venue };
+  }
+
+  var CAMPUS = { lat: 37.4602, lng: 126.9525 };
+  var AWAY_METERS = 3000;
+  var TZ = "Asia/Seoul";
+  var CATEGORIES = ["All", "Academic", "Career", "Social", "Culture", "Other"];
+  var WHEN = [["today", "Today"], ["week", "Next 7 days"], ["all", "All upcoming"]];
+  var RADII = [[300, "300 m"], [600, "600 m"], [1000, "1 km"], [0, "All"]];
+  var FLAGS = [["english", "English"], ["intl", "International-friendly"], ["online", "Online"]];
+  var TAGS = [["career", "Career & internships"], ["research", "Research & academics"], ["language", "Language & writing"],
+    ["volunteer", "Volunteering"], ["international", "International exchange"], ["startup", "Startups"],
+    ["culture", "Culture & recreation"], ["wellbeing", "Wellbeing"], ["tech", "AI & tech"]];
+  var TAG_LABEL = {};
+  TAGS.forEach(function (t) { TAG_LABEL[t[0]] = t[1]; });
+  var CAMPUS_MAP_URL = "https://map.snu.ac.kr/";
+
+  var state = { tab: "all", when: "all", cat: "All", q: "", flags: {}, tags: {}, radius: 0, origin: null };
+  var events = [];
+  var buildings = {};
+  var loaded = false;
+  var saved = new Set();
+  try { saved = new Set(JSON.parse(localStorage.getItem("snumoa.saved") || "[]")); } catch (e) { /* memory only */ }
+
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, props, children) {
+    var node = document.createElement(tag);
+    Object.keys(props || {}).forEach(function (k) {
+      if (k === "text") node.textContent = props[k];
+      else if (k === "class") node.className = props[k];
+      else if (k.slice(0, 2) === "on") node.addEventListener(k.slice(2), props[k]);
+      else node.setAttribute(k, props[k]);
+    });
+    (children || []).forEach(function (c) { if (c) node.appendChild(c); });
+    return node;
+  }
+  function str(v) { return v === undefined || v === null ? "" : String(v).trim(); }
+  function pad(n) { return String(n).padStart(2, "0"); }
+  function safeUrl(u) { return /^https?:\/\//i.test(str(u)) ? str(u) : ""; }
+
+  /* ---------- 시간 (한국 시간 기준) ---------- */
+  var dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+  var dateFmt = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" });
+  var timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  function kstDay(d) { return dayFmt.format(d); }
+  function parseKST(s) {
+    var m = str(s).match(/^(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\.?(?:[ T]+(\d{1,2}):(\d{2}))?$/);
+    if (!m) return null;
+    var day = m[1] + "-" + pad(m[2]) + "-" + pad(m[3]);
+    var hasTime = m[4] !== undefined;
+    var d = new Date(day + "T" + pad(m[4] || 0) + ":" + (m[5] || "00") + ":00+09:00");
+    if (isNaN(d.getTime()) || kstDay(d) !== day) return null;
+    return { date: d, hasTime: hasTime };
+  }
+  function whenText(ev) {
+    var a = dateFmt.format(ev.start), sameDay = !ev.end || kstDay(ev.start) === kstDay(ev.end);
+    if (!ev.hasTime) return sameDay ? a + " · All day" : a + " – " + dateFmt.format(ev.end);
+    var t = timeFmt.format(ev.start);
+    if (!ev.end) return a + " · " + t + " KST";
+    if (sameDay) return a + " · " + t + "–" + timeFmt.format(ev.end) + " KST";
+    return a + " " + t + " – " + dateFmt.format(ev.end) + " " + timeFmt.format(ev.end) + " KST";
+  }
+
+  /* ---------- 데이터 정리 ---------- */
+  function setBuildings(rows) {
+    buildings = {};
+    function add(n, en, ko, lat, lng) {
+      n = str(n).replace(/동$/, ""); lat = Number(lat); lng = Number(lng);
+      if (n && lat > 37.3 && lat < 37.6 && lng > 126.8 && lng < 127.1) buildings[n] = { number: n, en: str(en), ko: str(ko), lat: lat, lng: lng };
+    }
+    BUILTIN_BUILDINGS.forEach(function (b) { add(b[0], b[1], b[2], b[3], b[4]); });
+    (rows || []).forEach(function (b) { add(b.number, b.name_en, b.name_ko, b.lat, b.lng); });
+  }
+  function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+  function normalize(rows) {
+    var seen = {}, out = [], skipped = 0;
+    rows.forEach(function (r) {
+      var start = parseKST(r.start), title = str(r.title_en);
+      if (!start || !title) { skipped++; return; }
+      var end = parseKST(r.end), endDate = null, until;
+      if (end && end.date >= start.date) endDate = end.date;
+      if (endDate) until = end.hasTime ? endDate : new Date(endDate.getTime() + 86399000);
+      else until = new Date(start.date.getTime() + (start.hasTime ? 2 * 3600000 : 86399000));
+      var id = str(r.id) || hash(title + "|" + str(r.start));
+      if (seen[id]) id = id + "-" + (++seen[id]); else seen[id] = 1;
+      var loc = resolveLocation(str(r.building).replace(/^(building|bldg\.?)\s*/i, ""), str(r.venue_note), str(r.room));
+      var tags = [];
+      str(r.tags).toLowerCase().split(/[,;|\s]+/).forEach(function (t) { if (TAG_LABEL[t] && tags.indexOf(t) < 0 && tags.length < 3) tags.push(t); });
+      var mode = str(r.mode).toLowerCase();
+      if (["online", "offline", "hybrid"].indexOf(mode) < 0) mode = "";
+      var cat = CATEGORIES.filter(function (c) { return c !== "All" && c.toLowerCase() === str(r.category).toLowerCase(); })[0] || "Other";
+      var intl = str(r.international_ok).toLowerCase();
+      out.push({
+        id: id, title: title, titleKo: str(r.title_ko), summary: str(r.summary_en),
+        start: start.date, end: endDate, hasTime: start.hasTime, until: until,
+        number: loc.building, room: loc.room, venue: loc.venue, tags: tags, mode: mode, cat: cat,
+        language: str(r.language), intl: /^(yes|y|true|o)$/.test(intl) ? true : (/^(no|n|false|x)$/.test(intl) ? false : null),
+        eligibility: str(r.eligibility), deadline: str(r.deadline),
+        regUrl: safeUrl(r.registration_url), source: str(r.source_name), sourceUrl: extraLink(r.id, safeUrl(r.source_url))
+      });
+    });
+    if (skipped) console.warn("SNU MOA: skipped " + skipped + " row(s) without an English title or a valid start date.");
+    return out;
+  }
+  function place(ev) { return ev.mode !== "online" && buildings[ev.number] ? buildings[ev.number] : null; }
+  /* 건물 번호, 건물 이름, 호수, 장소 설명 중 있는 것을 모두 씁니다. 하나도 없을 때만 "Venue not specified" (캘린더 장소 칸에는 빈 값) */
+  function whereText(ev, long, forCalendar) {
+    if (ev.mode === "online") return "Online";
+    var b = buildings[ev.number], parts = [];
+    if (ev.number) parts.push("Bldg. " + ev.number + (b && b.en && b.en !== "Building " + ev.number ? ", " + b.en : "") + (long && b && b.ko ? " (" + b.ko + ")" : ""));
+    if (ev.room) parts.push("Room " + ev.room);
+    if (ev.venue) parts.push(ev.venue);
+    if (!parts.length) return forCalendar ? "" : "Venue not specified";
+    return parts.join(" · ");
+  }
+  /* 진행 방식 표기 (상세 화면). offline은 "대면"으로 */
+  function formatText(mode) {
+    return mode === "offline" ? "In person (대면)" : mode === "online" ? "Online" : mode === "hybrid" ? "Hybrid" : "Not specified";
+  }
+  /* 비교과 프로그램은 대표 주소 대신 그 프로그램의 주소로 보냅니다. 시트에 이미 프로그램별 주소가 있으면 그대로 씁니다. */
+  var EXTRA_VIEW_URL = "https://extra.snu.ac.kr/ptfol/pgm/view.do?dataSeq=";
+  function extraLink(rawId, url) {
+    var m = str(rawId).match(/^x(PGM[0-9A-Za-z]+)$/);
+    if (m && /^https?:\/\/extra\.snu\.ac\.kr\/ptfol\/pgm\/index\.do\/?(?:[?#].*)?$/i.test(url)) return EXTRA_VIEW_URL + m[1];
+    return url;
+  }
+
+  /* ---------- 거리 (브라우저 안에서만 계산) ---------- */
+  function meters(aLat, aLng, bLat, bLng) {
+    var R = 6371000, p = Math.PI / 180;
+    var dLat = (bLat - aLat) * p, dLng = (bLng - aLng) * p;
+    var h = Math.pow(Math.sin(dLat / 2), 2) + Math.cos(aLat * p) * Math.cos(bLat * p) * Math.pow(Math.sin(dLng / 2), 2);
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  function distanceOf(ev) {
+    var b = place(ev);
+    return b && state.origin ? meters(state.origin.lat, state.origin.lng, b.lat, b.lng) : null;
+  }
+  function distText(m) {
+    if (m < 10) return "under 10 m straight line";
+    return "~" + (m < 995 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toFixed(1) + " km") + " straight line";
+  }
+
+  /* ---------- 필터 ---------- */
+  function upcoming() { var now = new Date(); return events.filter(function (ev) { return ev.until >= now; }); }
+  function matches(ev) {
+    var today = kstDay(new Date());
+    if (state.when === "today" && !(kstDay(ev.start) <= today && kstDay(ev.until) >= today)) return false;
+    if (state.when === "week" && kstDay(ev.start) > kstDay(new Date(Date.now() + 6 * 86400000))) return false;
+    if (state.cat !== "All" && ev.cat !== state.cat) return false;
+    if (state.flags.english && !/english|영어/i.test(ev.language)) return false;
+    if (state.flags.intl && ev.intl !== true) return false;
+    if (state.flags.online && ev.mode !== "online" && ev.mode !== "hybrid") return false;
+    var picked = Object.keys(state.tags).filter(function (k) { return state.tags[k]; });
+    if (picked.length && !ev.tags.some(function (t) { return picked.indexOf(t) >= 0; })) return false;
+    if (state.q) {
+      var b = buildings[ev.number] || {};
+      var hay = [ev.title, ev.titleKo, ev.summary, ev.source, ev.number, b.en, b.ko, ev.venue,
+        ev.tags.map(function (t) { return TAG_LABEL[t]; }).join(" ")].join(" ").toLowerCase();
+      if (hay.indexOf(state.q) < 0) return false;
+    }
+    return true;
+  }
+  function byTime(a, b) { return a.start - b.start || a.title.localeCompare(b.title); }
+  function view() {
+    var pool = upcoming();
+    pool = state.tab === "saved" ? pool.filter(function (ev) { return saved.has(ev.id); }) : pool.filter(matches);
+    if (!state.origin || state.tab === "saved") return { main: pool.sort(byTime), other: [], hidden: 0 };
+    var mapped = pool.filter(place).filter(function (ev) { return !state.radius || distanceOf(ev) <= state.radius; });
+    mapped.sort(function (a, b) { return distanceOf(a) - distanceOf(b) || byTime(a, b); });
+    var other = pool.filter(function (ev) { return !place(ev); }).sort(byTime);
+    return { main: mapped, other: state.radius ? [] : other, hidden: state.radius ? other.length : 0 };
+  }
+
+  /* ---------- 목록 ---------- */
+  function saveButton(ev, after) {
+    var on = saved.has(ev.id);
+    return el("button", { type: "button", class: "save", "aria-pressed": String(on), "aria-label": (on ? "Remove from saved: " : "Save: ") + ev.title, text: on ? "Saved" : "Save",
+      onclick: function () {
+        if (saved.has(ev.id)) saved.delete(ev.id); else saved.add(ev.id);
+        try { localStorage.setItem("snumoa.saved", JSON.stringify(Array.from(saved))); } catch (e) { /* memory only */ }
+        render(); if (after) after();
+      } });
+  }
+  function card(ev) {
+    var d = distanceOf(ev);
+    var tags = [d !== null ? el("span", { class: "tag dist", text: distText(d) }) : null,
+      el("span", { class: "tag", text: ev.cat }),
+      ev.language ? el("span", { class: "tag", text: ev.language }) : null,
+      ev.intl === true ? el("span", { class: "tag", text: "International-friendly" }) : null]
+      .concat(ev.tags.slice(0, 2).map(function (t) { return el("span", { class: "tag", text: TAG_LABEL[t] }); }))
+      .concat([ev.mode !== "online" && !buildings[ev.number] ? el("span", { class: "tag", text: "Location not mapped" }) : null]);
+    return el("li", { class: "card" }, [
+      el("button", { type: "button", class: "open", onclick: function () { openDetail(ev.id); } }, [
+        el("span", { class: "when", text: whenText(ev) }),
+        el("span", { class: "title", text: ev.title }),
+        el("span", { class: "meta", text: whereText(ev) }),
+        el("span", { class: "tags" }, tags)
+      ]),
+      saveButton(ev)
+    ]);
+  }
+  function render() {
+    if (!loaded) return;
+    var v = view(), list = $("list");
+    list.textContent = "";
+    v.main.forEach(function (ev) { list.appendChild(card(ev)); });
+    if (v.other.length) {
+      list.appendChild(el("li", { class: "divider", text: "Online or location not mapped" }));
+      v.other.forEach(function (ev) { list.appendChild(card(ev)); });
+    }
+    var n = v.main.length + v.other.length;
+    var text = n + (n === 1 ? " event" : " events");
+    if (state.origin && state.tab !== "saved") text += " · sorted by distance from " + state.origin.label;
+    if (v.hidden) text += " · " + v.hidden + " online or unmapped hidden (choose All to see)";
+    $("count").textContent = text;
+    if (!n) list.appendChild(el("li", { class: "empty", text: state.tab === "saved" ? "Nothing saved yet." : "No events match. Try a wider date, distance or category." }));
+    $("savedCount").textContent = upcoming().filter(function (ev) { return saved.has(ev.id); }).length;
+    $("tabAll").setAttribute("aria-pressed", String(state.tab === "all"));
+    $("tabSaved").setAttribute("aria-pressed", String(state.tab === "saved"));
+    $("filters").hidden = state.tab === "saved";
+    $("radius").hidden = !state.origin;
+    $("clearBtn").hidden = !state.origin;
+    drawMarkers(v.main.concat(v.other));
+  }
+
+  /* ---------- 지도 ---------- */
+  var map = null, markerLayer = null, userLayer = null;
+  function initMap() {
+    if (!window.L) {
+      $("map").appendChild(el("p", { class: "mapfail", text: "The map could not load. The event list still works." }));
+      return;
+    }
+    map = L.map("map", { maxZoom: 19 }).setView([CAMPUS.lat, CAMPUS.lng], 15);
+    markerLayer = L.layerGroup().addTo(map);
+    userLayer = L.layerGroup().addTo(map);
+    addBaseMap();
+  }
+
+  /* ---------- 영문 지도 (OpenFreeMap 벡터 타일). 안 되면 OpenStreetMap 이미지 타일로 대체 ---------- */
+  var MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
+  var MAP_ATTR = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+  var GL_CSS = { href: "https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css", integrity: "sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" };
+  var GL_JS = [
+    { src: "https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js", integrity: "sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" },
+    { src: "https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/dist/leaflet-maplibre-gl.js", integrity: "sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" }
+  ];
+  var GL_TIMEOUT_MS = 10000;
+  function loadScript(def) {
+    return new Promise(function (ok, no) {
+      var s = document.createElement("script");
+      s.src = def.src; s.integrity = def.integrity; s.crossOrigin = "anonymous";
+      s.onload = function () { ok(); };
+      s.onerror = function () { no(new Error("script " + def.src)); };
+      document.head.appendChild(s);
+    });
+  }
+  function webglOk() {
+    try { var c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { return false; }
+  }
+  /* 지도 글자를 영문 우선으로: 영문명(name:latin, name_en)이 있으면 그것만, 없으면 원래 이름(한국어) */
+  function englishLabels(style) {
+    var field = ["coalesce", ["get", "name:latin"], ["get", "name_en"], ["get", "name"]];
+    (style.layers || []).forEach(function (l) {
+      var t = l.layout && l.layout["text-field"];
+      if (t !== undefined && JSON.stringify(t).indexOf("name") >= 0) l.layout["text-field"] = field;
+    });
+    return style;
+  }
+  function osmFallback() {
+    if (!map) return;
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+  }
+  function addBaseMap() {
+    if (!webglOk()) { osmFallback(); return; }
+    var link = document.createElement("link");
+    link.rel = "stylesheet"; link.href = GL_CSS.href; link.integrity = GL_CSS.integrity; link.crossOrigin = "anonymous";
+    document.head.appendChild(link);
+    var timer, cancelled = false;
+    var giveUp = new Promise(function (ok, no) { timer = setTimeout(function () { cancelled = true; no(new Error("map timeout")); }, GL_TIMEOUT_MS); });
+    var work = loadScript(GL_JS[0]).then(function () { return loadScript(GL_JS[1]); })
+      .then(function () { return fetch(MAP_STYLE); })
+      .then(function (r) { if (!r.ok) throw new Error("style " + r.status); return r.json(); })
+      .then(function (style) {
+        if (cancelled) return; /* 시간이 지나 이미 OpenStreetMap으로 대체했으면 겹쳐 그리지 않음 */
+        L.maplibreGL({ style: englishLabels(style), attributionControl: { customAttribution: MAP_ATTR } }).addTo(map);
+      });
+    Promise.race([work, giveUp]).then(function () { clearTimeout(timer); }).catch(function () { clearTimeout(timer); cancelled = true; osmFallback(); });
+  }
+  function drawMarkers(list) {
+    if (!map) return;
+    markerLayer.clearLayers();
+    var groups = {};
+    list.forEach(function (ev) { if (place(ev)) (groups[ev.number] = groups[ev.number] || []).push(ev); });
+    Object.keys(groups).forEach(function (n) {
+      var b = buildings[n], evs = groups[n].slice().sort(byTime);
+      var label = "Building " + n + ", " + evs.length + (evs.length === 1 ? " event" : " events");
+      var box = el("div", { class: "popup" }, [el("h3", { text: "Bldg. " + n + (b.ko ? " " + b.ko : "") })]);
+      evs.forEach(function (ev) {
+        box.appendChild(el("button", { type: "button", text: dateFmt.format(ev.start) + " · " + ev.title, onclick: function () { openDetail(ev.id); } }));
+      });
+      L.marker([b.lat, b.lng], { title: label, alt: label,
+        icon: L.divIcon({ className: "", html: '<div class="pin" style="width:28px;height:28px">' + evs.length + "</div>", iconSize: [28, 28], iconAnchor: [14, 14] })
+      }).bindPopup(box).addTo(markerLayer);
+    });
+  }
+  function drawUser() {
+    if (!map) return;
+    userLayer.clearLayers();
+    var o = state.origin;
+    if (!o) return;
+    L.circleMarker([o.lat, o.lng], { radius: 8, color: "#fff", weight: 3, fillColor: "#1d5fd1", fillOpacity: 1 }).bindTooltip(o.label === "you" ? "You are here" : o.label).addTo(userLayer);
+    if (state.radius) {
+      var ring = L.circle([o.lat, o.lng], { radius: state.radius, color: "#1d5fd1", weight: 1, fillOpacity: 0.06 }).addTo(userLayer);
+      map.fitBounds(ring.getBounds(), { padding: [12, 12] });
+    } else {
+      var pts = [[o.lat, o.lng]];
+      upcoming().filter(place).forEach(function (ev) { pts.push([buildings[ev.number].lat, buildings[ev.number].lng]); });
+      map.fitBounds(pts, { padding: [30, 30], maxZoom: 17 });
+    }
+  }
+  function fitAll() {
+    if (!map) return;
+    var pts = upcoming().filter(place).map(function (ev) { return [buildings[ev.number].lat, buildings[ev.number].lng]; });
+    if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 17 });
+  }
+
+  /* ---------- 상세 화면 ---------- */
+  function utcStamp(d) { return d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); }
+  function calendarRange(ev) {
+    if (!ev.hasTime) {
+      var last = ev.end || ev.start;
+      return { allDay: true, a: kstDay(ev.start).replace(/-/g, ""), b: kstDay(new Date(last.getTime() + 86400000)).replace(/-/g, "") };
+    }
+    return { allDay: false, a: utcStamp(ev.start), b: utcStamp(ev.end || new Date(ev.start.getTime() + 3600000)) };
+  }
+  function googleCalendarUrl(ev) {
+    var r = calendarRange(ev);
+    return "https://calendar.google.com/calendar/render?" + new URLSearchParams({
+      action: "TEMPLATE", text: ev.title, dates: r.a + "/" + r.b, location: whereText(ev, false, true),
+      details: [ev.summary, ev.sourceUrl].filter(Boolean).join("\n")
+    }).toString();
+  }
+  function downloadIcs(ev) {
+    var esc = function (s) { return str(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); };
+    var r = calendarRange(ev), v = r.allDay ? ";VALUE=DATE" : "";
+    var ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SNU MOA//EN", "BEGIN:VEVENT",
+      "UID:" + esc(ev.id) + "@snu-moa", "DTSTAMP:" + utcStamp(new Date()), "DTSTART" + v + ":" + r.a, "DTEND" + v + ":" + r.b,
+      "SUMMARY:" + esc(ev.title), "LOCATION:" + esc(whereText(ev, false, true)), "DESCRIPTION:" + esc([ev.summary, ev.sourceUrl].filter(Boolean).join("\n")),
+      "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    var url = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
+    var a = el("a", { href: url, download: "snu-moa-event.ics" });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+  function linkButton(text, url, primary) {
+    return el("a", { class: "btn" + (primary ? " primary" : ""), href: url, target: "_blank", rel: "noopener noreferrer", text: text });
+  }
+  function setHash(h) { try { history.replaceState(null, "", h || location.pathname + location.search); } catch (e) { /* preview frames */ } }
+  function openDetail(id) {
+    var ev = events.filter(function (e) { return e.id === id; })[0];
+    if (!ev) return;
+    var dialog = $("detail"), b = place(ev);
+    dialog.textContent = "";
+    var rows = [["When", whenText(ev)], ["Where", whereText(ev, true)],
+      ["Format", formatText(ev.mode)],
+      ["Language", ev.language || "Not specified"],
+      ["International students", ev.intl === true ? "Welcome" : ev.intl === false ? "Not open" : "Not specified"],
+      ["Who can join", ev.eligibility || "Not specified"],
+      ["Apply by", ev.deadline || "Not specified"],
+      ["Source", ev.source || "Not specified"]];
+    if (ev.tags.length) rows.splice(3, 0, ["Interests", ev.tags.map(function (t) { return TAG_LABEL[t]; }).join(", ")]);
+    if (b && state.origin) rows.splice(2, 0, ["Distance", distText(distanceOf(ev)) + " from " + state.origin.label]);
+    var dl = el("dl");
+    rows.forEach(function (r) { dl.appendChild(el("dt", { text: r[0] })); dl.appendChild(el("dd", { text: r[1] })); });
+    var actions = el("div", { class: "actions" });
+    if (ev.regUrl) actions.appendChild(linkButton("Register", ev.regUrl, true));
+    if (ev.sourceUrl) {
+      var onExtra = /^https?:\/\/extra\.snu\.ac\.kr(\/|$)/i.test(ev.sourceUrl);
+      actions.appendChild(linkButton(onExtra ? (ev.sourceUrl.indexOf(EXTRA_VIEW_URL) === 0 ? "View on SNU Extracurricular site" : "SNU Extracurricular site") : "Original notice", ev.sourceUrl));
+    }
+    actions.appendChild(linkButton("Google Calendar", googleCalendarUrl(ev)));
+    actions.appendChild(el("button", { type: "button", class: "btn", text: "Download .ics", onclick: function () { downloadIcs(ev); } }));
+    var maps = null;
+    if (b) {
+      maps = el("div", { class: "actions" }, [
+        linkButton("Naver Map", "https://map.naver.com/p/search/" + encodeURIComponent("서울대학교 " + b.number + "동")),
+        linkButton("Kakao Map", "https://map.kakao.com/link/to/" + encodeURIComponent("서울대 " + b.number + "동") + "," + b.lat + "," + b.lng),
+        linkButton("Google Maps", "https://www.google.com/maps/dir/?api=1&destination=" + b.lat + "," + b.lng + "&travelmode=walking")
+      ]);
+    }
+    var unmapped = null;
+    if (!b && ev.number && ev.mode !== "online") {
+      unmapped = el("div", {}, [
+        el("p", { class: "hint", text: "Building " + ev.number + " isn't on this site's map yet. On the SNU Campus Map, search for \"" + ev.number + "동\"." }),
+        el("div", { class: "actions" }, [linkButton("SNU Campus Map", CAMPUS_MAP_URL)])
+      ]);
+    }
+    var saveHolder = el("span");
+    var refreshSave = function () { saveHolder.textContent = ""; saveHolder.appendChild(saveButton(ev, refreshSave)); };
+    refreshSave();
+    [el("div", { class: "closebar" }, [el("button", { type: "button", class: "btn", text: "Close", onclick: function () { dialog.close(); } })]),
+      el("span", { class: "tag", text: ev.cat }),
+      el("h2", { id: "detailTitle", text: ev.title }),
+      ev.titleKo ? el("p", { class: "ko", lang: "ko", text: ev.titleKo }) : null,
+      dl, ev.summary ? el("p", { text: ev.summary }) : null,
+      el("p", { class: "ko", text: "May be translated and summarised by AI. Please confirm details with the organizer." }), saveHolder, actions,
+      maps || unmapped ? el("h3", { text: "Directions" }) : null, maps, unmapped
+    ].forEach(function (n) { if (n) dialog.appendChild(n); });
+    setHash("#e=" + encodeURIComponent(ev.id));
+    if (!dialog.open) dialog.showModal();
+  }
+  function openFromHash() {
+    var m = location.hash.match(/^#e=(.+)$/);
+    if (!m) return;
+    try { openDetail(decodeURIComponent(m[1])); } catch (e) { /* ignore bad links */ }
+  }
+
+  /* ---------- 위치 ---------- */
+  function message(text) { $("locMsg").textContent = text; $("locMsg").hidden = !text; }
+  function setOrigin(origin) { state.origin = origin; drawUser(); render(); }
+  function fallback(text) {
+    $("picker").value = "";
+    setOrigin(null);
+    message(text + " You can choose a building above instead.");
+  }
+  function locate() {
+    if (!navigator.geolocation) { fallback("This browser can't provide a location."); return; }
+    $("nearBtn").disabled = true;
+    message("Finding your location…");
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      $("nearBtn").disabled = false;
+      var c = pos.coords;
+      if (meters(c.latitude, c.longitude, CAMPUS.lat, CAMPUS.lng) > AWAY_METERS) { fallback("You seem to be away from Gwanak campus."); return; }
+      $("picker").value = "";
+      state.tab = "all";
+      message(c.accuracy > 100 ? "Location accuracy is only about ±" + Math.round(c.accuracy) + " m (common indoors). Choosing a building may work better." : "");
+      setOrigin({ lat: c.latitude, lng: c.longitude, label: "you" });
+    }, function (err) {
+      $("nearBtn").disabled = false;
+      fallback(err.code === 1 ? "Location permission was not given." : "Your location isn't available right now.");
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+  }
+
+  /* ---------- 화면 구성 ---------- */
+  function chips(container, options, isOn, onPick) {
+    var buttons = options.map(function (o) {
+      var b = el("button", { type: "button", class: "chip", text: o[1], onclick: function () { onPick(o[0]); refresh(); render(); } });
+      container.appendChild(b); return [o[0], b];
+    });
+    function refresh() { buttons.forEach(function (p) { p[1].setAttribute("aria-pressed", String(isOn(p[0]))); }); }
+    refresh();
+  }
+  chips($("when"), WHEN, function (k) { return state.when === k; }, function (k) { state.when = k; });
+  chips($("cats"), CATEGORIES.map(function (c) { return [c, c]; }), function (k) { return state.cat === k; }, function (k) { state.cat = k; });
+  chips($("flags"), FLAGS, function (k) { return !!state.flags[k]; }, function (k) { state.flags[k] = !state.flags[k]; });
+  chips($("radius"), RADII, function (k) { return state.radius === k; }, function (k) { state.radius = k; drawUser(); });
+  $("q").addEventListener("input", function () { state.q = this.value.trim().toLowerCase(); render(); });
+  $("tabAll").addEventListener("click", function () { state.tab = "all"; render(); });
+  $("tabSaved").addEventListener("click", function () { state.tab = "saved"; render(); });
+  $("nearBtn").addEventListener("click", locate);
+  $("clearBtn").addEventListener("click", function () { $("picker").value = ""; message(""); setOrigin(null); fitAll(); });
+  $("picker").addEventListener("change", function () {
+    var b = buildings[this.value];
+    message("");
+    if (!b) { setOrigin(null); fitAll(); return; }
+    state.tab = "all";
+    setOrigin({ lat: b.lat, lng: b.lng, label: "Bldg. " + b.number });
+  });
+  $("detail").addEventListener("close", function () { setHash(""); });
+  $("aboutBtn").addEventListener("click", function () { $("about").showModal(); });
+  $("about").querySelector("[data-close]").addEventListener("click", function () { $("about").close(); });
+  if (window.CONFIG.CONTACT_EMAIL) { $("contact").hidden = false; $("contactLink").href = "mailto:" + window.CONFIG.CONTACT_EMAIL; }
+  window.addEventListener("hashchange", openFromHash);
+
+  /* 관심사 칩: 지금 올라와 있는 행사에 실제로 쓰인 태그만, 개수와 함께 보여 줍니다 */
+  function buildInterests() {
+    var box = $("interests"), counts = {};
+    box.textContent = "";
+    state.tags = {};
+    upcoming().forEach(function (ev) { ev.tags.forEach(function (t) { counts[t] = (counts[t] || 0) + 1; }); });
+    var options = TAGS.filter(function (t) { return counts[t[0]]; }).map(function (t) { return [t[0], t[1] + " (" + counts[t[0]] + ")"]; });
+    box.hidden = !options.length;
+    if (!options.length) return;
+    box.appendChild(el("span", { class: "glabel", text: "Interests" }));
+    chips(box, options, function (k) { return !!state.tags[k]; }, function (k) { state.tags[k] = !state.tags[k]; });
+  }
+
+  function fillPicker() {
+    var select = $("picker");
+    select.textContent = "";
+    select.appendChild(el("option", { value: "", text: "a building…" }));
+    Object.keys(buildings).sort(function (a, b) { return a.localeCompare(b, "en", { numeric: true }); }).forEach(function (n) {
+      select.appendChild(el("option", { value: n, text: n + " " + (buildings[n].ko || buildings[n].en) }));
+    });
+  }
+
+  /* ---------- 샘플 데이터 (DATA_URL이 비어 있을 때만) ---------- */
+  function sampleRows() {
+    var day = function (n) { return kstDay(new Date(Date.now() + n * 86400000)); };
+    var make = function (id, n, from, to, title, building, cat, extra) {
+      return Object.assign({ id: id, title_en: "[Sample] " + title, summary_en: "A made-up event for testing the map and filters.",
+        start: day(n) + (from ? " " + from : ""), end: to ? day(n) + " " + to : "", building: building, mode: "offline", category: cat, source_name: "Sample organizer" }, extra || {});
+    };
+    return [
+      make("s1", 0, "", "", "Open writing room", "62-1", "Academic", { language: "English", international_ok: "yes", tags: "language" }),
+      make("s2", 1, "12:00", "13:00", "Urban research lunch talk", "82", "Academic", { language: "Korean, English", international_ok: "yes", room: "101", title_ko: "[샘플] 도시연구 런치 토크", tags: "research,international" }),
+      make("s3", 2, "18:00", "20:00", "Language exchange evening", "63", "Social", { language: "English", international_ok: "yes", tags: "language,international" }),
+      make("s4", 2, "15:00", "17:00", "Asia studies seminar", "101", "Academic", { language: "English", tags: "research" }),
+      make("s5", 3, "17:00", "18:30", "Online scholarship briefing", "", "Career", { mode: "online", language: "English", international_ok: "yes", tags: "international" }),
+      make("s6", 4, "14:00", "16:00", "Internship information session", "220", "Career", { language: "Korean", tags: "career" }),
+      make("s7", 5, "19:00", "21:00", "Campus concert", "73", "Culture", { international_ok: "yes", tags: "culture" }),
+      make("s8", 6, "10:00", "12:00", "Public policy forum", "57-1", "Academic", { language: "Korean", tags: "research" }),
+      make("s9", 8, "11:00", "12:00", "Volunteer meet-up", "", "Social", { venue_note: "Venue to be announced", tags: "volunteer" }),
+      make("s10", 9, "16:00", "18:00", "Global careers panel", "140", "Career", { language: "English", international_ok: "yes", tags: "career,international" }),
+      make("s11", 12, "13:00", "15:00", "Engineering lab open day", "301", "Other", { language: "English", tags: "tech" }),
+      /* 장소가 글로만 적힌 예: 건물 칸은 비어 있지만 "환경대학원 301호"에서 건물과 호수를 찾아냅니다 */
+      make("s12", 3, "15:00", "16:30", "Planning studio open review", "", "Academic", { venue_note: "환경대학원 301호", language: "Korean", tags: "research" }),
+      /* 비교과 사이트에서 온 항목의 예: 장소 없음, 온라인, 원본 링크가 비교과 사이트 */
+      make("s13", 5, "", "", "Career mentoring program", "", "Career", { mode: "online", international_ok: "yes", tags: "career,international",
+        source_name: "Office of Student Affairs", source_url: "https://extra.snu.ac.kr/ptfol/pgm/index.do" })
+    ];
+  }
+
+  function show(data) {
+    setBuildings(data.buildings);
+    events = normalize(data.events || []);
+    loaded = true;
+    fillPicker();
+    buildInterests();
+    render();
+    fitAll();
+    openFromHash();
+  }
+  function banner(text) { $("banner").textContent = text; $("banner").hidden = false; }
+
+  initMap();
+  if (!window.CONFIG.DATA_URL) {
+    banner("Sample data: these events are made up to test the site. Please don't plan around them.");
+    show({ events: sampleRows() });
+  } else {
+    fetch(window.CONFIG.DATA_URL)
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (data) { if (!data || !Array.isArray(data.events)) throw new Error("Unexpected data"); show(data); })
+      .catch(function (err) {
+        console.error(err);
+        $("count").textContent = "";
+        banner("Couldn't load events right now. Please reload in a moment.");
+      });
+  }
+})();
+</script>
+</body>
+</html>
